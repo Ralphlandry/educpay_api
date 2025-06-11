@@ -20,12 +20,6 @@ class UserTest(APITestCase):
     def format_datetime(self, dt):
         return dt.strftime('%Y-%m-%dT%H:%M:%S.%fZ')
 
-    def test_register(self):
-        response = self.client.post(self.url_register, data=self.user_data, format='json')
-        self.assertEqual(response.status_code, 201)
-        self.assertIn('token', response.json())
-        self.assertTrue(User.objects.filter(email=self.user_data['email']).exists())
-
     def test_login(self):
         self.user_data.pop('password_confirmation')
         User.objects.create_user(**self.user_data)

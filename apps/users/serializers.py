@@ -1,17 +1,21 @@
 from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
+from django.shortcuts import get_object_or_404
 
 from rest_framework import serializers
+
 
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from apps.users.models import User
+from apps.institutions.models import Institution
 
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ['username', 'email']
+        fields = ['id', 'username', 'email', 'institution', 'is_staff']
+
 
 class RegisterSerializer(serializers.ModelSerializer):
 
@@ -21,7 +25,7 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ['username', 'email', 'password', 'password_confirmation', 'token']
+        fields = ['id', 'username', 'email', 'password', 'is_staff', 'institution', 'password_confirmation', 'token']
         read_only_fields = ['token']
 
     def get_token(self, user):
@@ -36,9 +40,22 @@ class RegisterSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"password": "La confirmation du mot de passe incorrecte."})
         
         attrs.pop('password_confirmation')
+
         return attrs
 
     def create(self, validated_data):
+        user_request = self.context.get('request').user
+        if user_request.is_staff and self.context.get('request').GET.get('is_staff', 'false').lower() == 'true':
+            validated_data['is_staff'] = True
+        elif user_request.institution:
+            validated_data['institution'] = user_request.institution
+        elif user_request.is_staff and self.context.get('request').GET.get('institution', None):
+            institution_id = self.context.get('request').GET.get('institution')
+            if institution_id:
+                validated_data['institution'] = get_object_or_404(Institution, pk=institution_id)
+        else:
+            raise serializers.ValidationError({"detail":"Information ambiguë, veuillez verifier vos données ou parametre."})
+
         user = User.objects.create_user(**validated_data)
         return user
     
@@ -60,9 +77,5 @@ class LoginSerializer(TokenObtainPairSerializer):
 
         data = super().validate(attrs)
 
-        data['user'] = {
-            'id': user.id,
-            'username': user.username,
-            'email': user.email,
-        }
+        data['user'] = UserSerializer(user).data
         return data

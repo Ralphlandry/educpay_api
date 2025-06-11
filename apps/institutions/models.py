@@ -1,0 +1,59 @@
+from django.db import models
+
+
+class Institution(models.Model):
+    name = models.CharField(max_length=255, unique=True)
+    localisation = models.CharField(max_length=25)
+    phone = models.CharField(max_length=20)
+    email = models.EmailField(blank=True, null=True)
+    image = models.ImageField(upload_to='institutions/', blank=True, null=True)
+
+    def __str__(self):
+        return self.name
+    
+
+class Classe(models.Model):
+    name = models.CharField(max_length=100)
+    abreviation = models.CharField(max_length=10, unique=True)
+
+    def __str__(self):
+        return f"{self.name} ({self.abreviation})"
+    
+
+class InstitutionClasse(models.Model):
+    institution = models.ForeignKey(Institution, on_delete=models.CASCADE, related_name='classes')
+    classe = models.ForeignKey(Classe, on_delete=models.CASCADE, related_name='institutions')
+
+    class Meta:
+        unique_together = ('institution', 'classe')
+
+    def __str__(self):
+        return f"{self.institution.name} - {self.classe.name}"
+    
+
+class Student(models.Model):
+    matricule = models.CharField(max_length=20, unique=True)
+    first_name = models.CharField(max_length=100)
+    last_name = models.CharField(max_length=100)
+    institution_classe = models.ForeignKey(InstitutionClasse, on_delete=models.CASCADE, related_name='students')
+
+    def __str__(self):
+        return f"{self.first_name} {self.last_name}"
+    
+
+class Frais(models.Model):
+    institution_classe = models.ForeignKey(InstitutionClasse, on_delete=models.CASCADE, related_name='frais')
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    date_limite = models.DateField()
+    name = models.CharField(max_length=100)
+    
+    def __str__(self):
+        return f"{self.name} - {self.amount} ({self.institution_classe.classe.name})"
+    
+
+class Payment(models.Model):
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='frais')
+    frais = models.ForeignKey(Frais, on_delete=models.CASCADE, related_name='payments')
+    date_payment = models.DateField()
+    method = models.CharField(max_length=50)
+    

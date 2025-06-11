@@ -16,6 +16,7 @@ from apps.users.permissions import AdminPermission
 class RegisterView(generics.CreateAPIView):
     queryset = User.objects.all()
     serializer_class = RegisterSerializer
+    permission_classes = [IsAuthenticated | IsAdminUser]
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
@@ -31,3 +32,18 @@ class RegisterView(generics.CreateAPIView):
 class LoginView(TokenObtainPairView):
     serializer_class = LoginSerializer
 
+
+class UserViewSet(viewsets.ModelViewSet):
+    queryset = User.objects.all()
+    serializer_class = UserSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        if self.request.user.is_staff:
+            return User.objects.all()
+        elif self.request.user.institution:
+            return User.objects.filter(institution=self.request.user.institution)
+
+    def create(self, request, *args, **kwargs):
+        raise MethodNotAllowed("POST", detail="Use the Register endpoint to create a user.")
+    

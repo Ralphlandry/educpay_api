@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     
     # local apps
     'apps.users',
+    'apps.institutions',
 ]
 
 MIDDLEWARE = [
