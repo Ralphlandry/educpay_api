@@ -30,6 +30,9 @@ class InstitutionClasse(models.Model):
     def __str__(self):
         return f"{self.institution.name} - {self.classe.name}"
     
+    def get_students(self):
+        return self.students.all()
+    
 
 class Student(models.Model):
     matricule = models.CharField(max_length=20, unique=True)
@@ -46,11 +49,15 @@ class Frais(models.Model):
     amount = models.DecimalField(max_digits=10, decimal_places=2)
     date_limite = models.DateField()
     name = models.CharField(max_length=100)
+    is_accessoire = models.BooleanField(default=False)
     
+    class Meta:
+        unique_together = ('institution_classe', 'name')
+
     def __str__(self):
         return f"{self.name} - {self.amount} ({self.institution_classe.classe.name})"
     
-
+    
 class Payment(models.Model):
     student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='frais')
     frais = models.ForeignKey(Frais, on_delete=models.CASCADE, related_name='payments')
