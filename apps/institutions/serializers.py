@@ -8,13 +8,7 @@ class InstitutionSerializer(serializers.ModelSerializer):
         model = Institution
         fields = ['id', 'name', 'localisation', 'image','phone', 'email']
 
-    def validate(self, data):
-        required_fields = ['name', 'localisation', 'phone', 'email']
-        for field in required_fields:
-            if not data.get(field):
-                raise serializers.ValidationError("veiller renseigner les champs obligatoires.")
-        return data
-    
+
 
 class ClasseSerializer(serializers.ModelSerializer):
     class Meta:
@@ -24,18 +18,20 @@ class ClasseSerializer(serializers.ModelSerializer):
 
 
 class InstitutionClasseSerializer(serializers.ModelSerializer):
-    institution = serializers.SerializerMethodField()
-    classe = serializers.SerializerMethodField()
+    institution_display = serializers.SerializerMethodField()
+    classe_display = serializers.SerializerMethodField()
+
     class Meta:
         model = InstitutionClasse
-        fields = ['id', 'institution', 'classe']
+        fields = ['id', 'institution', 'classe', 'institution_display', 'classe_display']
+        
 
 
-    def get_institution(self, obj):
-        return obj.institution.name
+    def get_institution_display(self, obj):
+        return InstitutionSerializer(obj.institution).data
 
-    def get_classe(self, obj):
-        return obj.classe.name    
+    def get_classe_display(self, obj):
+        return ClasseSerializer(obj.classe).data
 
         
 

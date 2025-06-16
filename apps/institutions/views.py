@@ -1,9 +1,11 @@
+import math
 from django.db import transaction
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework import generics, viewsets, filters
 from rest_framework.decorators import action
 from rest_framework.pagination import PageNumberPagination
+
 from .models import Institution,Classe,Student,InstitutionClasse,Frais, Payment
 from .serializers import (
     InstitutionSerializer,ClasseSerializer,
@@ -15,8 +17,23 @@ from .serializers import (
 
 
 
-class SmallResultsSetPagination(PageNumberPagination):
-    page_size = 15  
+# class SmallResultsSetPagination(PageNumberPagination):
+#     page_size = 15
+
+
+class CustomPagination(PageNumberPagination):
+    page_size = 15
+
+    def get_paginated_response(self, data):
+        total_pages = math.ceil(self.page.paginator.count / self.page_size)
+        return Response({
+            'count': self.page.paginator.count,
+            'total_pages': total_pages,
+            'current_page': self.page.number,
+            'next': self.get_next_link(),
+            'previous': self.get_previous_link(),
+            'results': data
+        })
 
 
 class InstitutionView(viewsets.ModelViewSet):
@@ -44,21 +61,38 @@ class InstitutionClasseView(viewsets.ModelViewSet):
         if self.action == 'retrieve':
             return InstitutionClasseDetailSerializer
         return super().get_serializer_class()
+    
 
-    # #Cette décoration permet de créer une route personnalisée sur le ViewSet
-    # @action(detail=True, methods=['get'])
-    # def students(self, request, pk=None):
-    #     institution_classe = self.get_object()
-    #     students = institution_classe.get_students()
-    #     serializer = StudentSerializer(students, many=True)
-    #     return Response(serializer.data)
-
+    def get_queryset(self):
+        params = self.request.GET
+        querryset = super().get_queryset()
+       
+        if  params.get('institution_id'):
+            querryset = querryset.filter(institution_id=params.get('institution_id'))
+            
+        return querryset
 
 
 class StudentView(viewsets.ModelViewSet):
     queryset = Student.objects.all()
     serializer_class = StudentSerializer
-    pagination_class = SmallResultsSetPagination  
+    pagination_class = CustomPagination  
+
+
+    def get_queryset(self):
+        params = self.request.GET
+        querryset = super().get_queryset()
+       
+        if  params.get('classe_id') and params.get('institution_id'):
+            institu_class = InstitutionClasse.objects.filter(classe_id=params.get('classe_id'), institution_id=params.get('institution_id'))
+            if institu_class.exists():
+                querryset = institu_class.first().students.all()
+            else:
+                querryset = Student.objects.none()
+            
+        return querryset
+
+
 
      # Ajoute ces lignes pour activer la recherche
     filter_backends = [filters.SearchFilter]
