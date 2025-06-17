@@ -1,13 +1,6 @@
 from rest_framework import serializers
-from .models import Institution,Student,Classe,InstitutionClasse,Frais,Payment
+from .models import Institution,Student,Classe,InstitutionClasse,Frais,Payment,Notification
 from datetime import date
-
-
-class InstitutionSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Institution
-        fields = ['id', 'name', 'localisation', 'image','phone', 'email']
-
 
 
 class ClasseSerializer(serializers.ModelSerializer):
@@ -15,6 +8,34 @@ class ClasseSerializer(serializers.ModelSerializer):
         model = Classe
         fields = ['id', 'name', 'abreviation']
  
+
+class InstitutionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Institution
+        fields = ['id', 'name', 'localisation', 'image','phone', 'email']
+
+class InstitutionDetailSerializer(serializers.ModelSerializer):
+    classes = serializers.SerializerMethodField()
+    class Meta:
+        model = Institution
+        fields = ['id', 'name', 'localisation', 'image','phone', 'email','classes']
+
+    # def get_classes(self, obj):
+    #     institution_classes = obj.classes.all()
+    #     classes = [ic.classe for ic in institution_classes]
+    #     return ClasseSerializer(classes, many=True).data
+
+    def get_classes(self, obj):
+        institution_classes = obj.classes.all()  # InstitutionClasse queryset
+        result = []
+        for ic in institution_classes:
+            classe_data = ClasseSerializer(ic.classe).data
+            # Ajoute les frais associés à cette InstitutionClasse
+            frais_data = FraisSerializers(ic.frais.all(), many=True).data
+            classe_data['frais'] = frais_data
+            result.append(classe_data)
+        return result
+
 
 
 class InstitutionClasseSerializer(serializers.ModelSerializer):
@@ -32,6 +53,7 @@ class InstitutionClasseSerializer(serializers.ModelSerializer):
 
     def get_classe_display(self, obj):
         return ClasseSerializer(obj.classe).data
+    
 
         
 
@@ -60,28 +82,43 @@ class StudentSerializer(serializers.ModelSerializer):
             'institution': obj.institution_classe.institution.name,
             'classe': obj.institution_classe.classe.name
         }
-    
+        
+    # def get_frais(self, obj):
+    #     return [
+    #         {
+    #             'id': frais.id,
+    #             'amount': frais.amount,
+    #             'date_limite': frais.date_limite,
+    #             'name': frais.name
+    #         } for frais in obj.institution_classe.frais.all()
+    #     ]
 
-    
+
+    #affiche la liste des frais payés par l'étudiant
     def get_frais(self, obj):
+        # Récupère tous les paiements de l'étudiant
+        payments = obj.payments.select_related('frais').all()
+        # Sérialise uniquement les frais payés
         return [
             {
-                'id': frais.id,
-                'amount': frais.amount,
-                'date_limite': frais.date_limite,
-                'name': frais.name
-            } for frais in obj.institution_classe.frais.all()
-        ]
-    
+                'id': payment.frais.id,
+                'amount': payment.frais.amount,
+                'date_limite': payment.frais.date_limite,
+                'name': payment.frais.name,
+                'is_accessoire': payment.frais.is_accessoire,
+                'payment_id': payment.id,
+                # Ajoute d'autres infos du paiement si besoin
+            }
+            for payment in payments
+        ]    
+
 
 class FraisSerializers(serializers.ModelSerializer):
+    institution_classe = serializers.SerializerMethodField()
     class Meta:
         model = Frais
         fields = ['id', 'institution_classe', 'amount', 'date_limite', 'name','is_accessoire']
 
-
-    
-            
             
     def validate_date_limite(self, value):
             if value < date.today():
@@ -89,3 +126,37 @@ class FraisSerializers(serializers.ModelSerializer):
             return value
 
         
+    def get_institution_classe(self, obj):
+        return {
+            'id': obj.institution_classe.id,
+            'institution': obj.institution_classe.institution.name,
+            'classe': obj.institution_classe.classe.name
+        }
+    
+
+class PaymentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Payment
+        fields = ['id', 'student', 'frais', 'date_payment', 'method']
+
+    # def get_student(self, obj):
+    #     return {
+    #         'id': obj.student.id,
+    #         'matricule': obj.student.matricule,
+    #         'first_name': obj.student.first_name,
+    #         'last_name': obj.student.last_name
+    #     }
+
+    # def get_frais(self, obj):
+    #     return {
+    #         'id': obj.frais.id,
+    #         'name': obj.frais.name,
+    #         'amount': obj.frais.amount
+    #     }    
+    
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Notification
+        fields = ['id', 'institution', 'message', 'created_at', 'is_read']    

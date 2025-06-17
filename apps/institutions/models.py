@@ -59,8 +59,28 @@ class Frais(models.Model):
     
     
 class Payment(models.Model):
-    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='frais')
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='payments')
     frais = models.ForeignKey(Frais, on_delete=models.CASCADE, related_name='payments')
     date_payment = models.DateField()
     method = models.CharField(max_length=50)
+    
+
+    class Meta:
+        unique_together = ('student', 'frais')
+
+    def __str__(self):
+        return f"{self.student.first_name} - {self.student.last_name} - {self.frais.name}"    
+    
+
+
+
+class Notification(models.Model):
+    institution = models.ForeignKey(Institution, on_delete=models.CASCADE, related_name='notifications')
+    message = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+    is_read = models.BooleanField(default=False)
+
+    def __str__(self):
+        return f"Notification pour {self.institution.name} : {self.message}"    
+    
     

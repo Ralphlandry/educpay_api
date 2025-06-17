@@ -6,12 +6,12 @@ from rest_framework import generics, viewsets, filters
 from rest_framework.decorators import action
 from rest_framework.pagination import PageNumberPagination
 
-from .models import Institution,Classe,Student,InstitutionClasse,Frais, Payment
+from .models import Institution,Classe,Student,InstitutionClasse,Frais, Payment,Notification
 from .serializers import (
     InstitutionSerializer,ClasseSerializer,
-    StudentSerializer,
+    StudentSerializer, InstitutionDetailSerializer,
     InstitutionClasseSerializer, InstitutionClasseDetailSerializer,
-    FraisSerializers
+    FraisSerializers,NotificationSerializer,PaymentSerializer,
 )
 
 
@@ -40,17 +40,45 @@ class InstitutionView(viewsets.ModelViewSet):
     queryset = Institution.objects.all()
     serializer_class = InstitutionSerializer
 
+    def get_serializer_class(self):
+        if self.action == 'retrieve':
+            return InstitutionDetailSerializer
+        return super().get_serializer_class()
+
+    
     # Recherche par nom, localisation, téléphone et email
     filter_backends = [filters.SearchFilter]
     search_fields = ['name', 'localisation','email']
 
+
+
+
+
 class ClasseView(viewsets.ModelViewSet):
     queryset = Classe.objects.all()
     serializer_class = ClasseSerializer
-
+    pagination_class = CustomPagination
     # Recherche par nom et abréviation de la classe
     filter_backends = [filters.SearchFilter]
-    search_fields = ['name', 'abreviation']  
+    search_fields = ['name', 'abreviation']
+
+
+
+#    # Route personnalisée : /api/classe/all/ (sans pagination)
+#     @action(detail=False, methods=['get'], url_path='all')
+#     def list_all(self, request):
+#         queryset = self.filter_queryset(self.get_queryset())
+#         serializer = self.get_serializer(queryset, many=True)
+#         return Response(serializer.data)
+
+
+    def get_queryset(self):
+        params = self.request.GET
+        if params.get('all'):
+            self.pagination_class = None
+
+        return super().get_queryset()
+    
 
 
 class InstitutionClasseView(viewsets.ModelViewSet):
@@ -61,22 +89,13 @@ class InstitutionClasseView(viewsets.ModelViewSet):
         if self.action == 'retrieve':
             return InstitutionClasseDetailSerializer
         return super().get_serializer_class()
-    
-
-    def get_queryset(self):
-        params = self.request.GET
-        querryset = super().get_queryset()
-       
-        if  params.get('institution_id'):
-            querryset = querryset.filter(institution_id=params.get('institution_id'))
-            
-        return querryset
+      
 
 
 class StudentView(viewsets.ModelViewSet):
     queryset = Student.objects.all()
     serializer_class = StudentSerializer
-    pagination_class = CustomPagination  
+    pagination_class = CustomPagination
 
 
     def get_queryset(self):
@@ -117,4 +136,39 @@ class FraisView(viewsets.ModelViewSet):
             querryset = querryset.filter(is_accessoire=is_accessoire)
             
         return querryset
-    
+   
+
+class PaymentView(viewsets.ModelViewSet):
+    queryset = Payment.objects.all()
+    serializer_class = PaymentSerializer
+
+    def perform_create(self, serializer):
+        payment = serializer.save()
+        institution = payment.student.institution_classe.institution
+        Notification.objects.create(
+            institution=institution,
+            student=payment.student,
+            message=f"Paiement reçu pour {payment.frais.name} ({payment.frais.amount} FCFA) par {payment.student.first_name} {payment.student.last_name}.",
+        )
+
+
+class InstitutionNotificationsView(generics.ListAPIView):
+    serializer_class = NotificationSerializer
+
+    def get_queryset(self):
+        institution_id = self.kwargs['institution_id']
+        return Notification.objects.filter(institution_id=institution_id).order_by('-created_at')        
+
+
+class NotificationDetailView(generics.RetrieveAPIView):
+    queryset = Notification.objects.all()
+    serializer_class = NotificationSerializer
+    lookup_field = 'id'
+
+
+class StudentNotificationsView(generics.ListAPIView):
+    serializer_class = NotificationSerializer
+
+    def get_queryset(self):
+        student_id = self.kwargs['student_id']
+        return Notification.objects.filter(student_id=student_id).order_by('-created_at')
