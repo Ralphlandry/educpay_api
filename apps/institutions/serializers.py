@@ -12,7 +12,7 @@ class ClasseSerializer(serializers.ModelSerializer):
 class InstitutionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Institution
-        fields = ['id', 'name', 'localisation', 'image','phone', 'email']
+        fields = ['id', 'name', 'localisation','phone', 'email', 'image', 'type']
 
 class InstitutionDetailSerializer(serializers.ModelSerializer):
     classes = serializers.SerializerMethodField()
@@ -31,6 +31,7 @@ class InstitutionDetailSerializer(serializers.ModelSerializer):
         for ic in institution_classes:
             classe_data = ClasseSerializer(ic.classe).data
             # Ajoute les frais associés à cette InstitutionClasse
+            # frais_data = FraisSerializers(ic.frais.filter(is_accessoire=False), many=True).data
             frais_data = FraisSerializers(ic.frais.all(), many=True).data
             classe_data['frais'] = frais_data
             result.append(classe_data)
@@ -70,17 +71,24 @@ class InstitutionClasseDetailSerializer(serializers.ModelSerializer):
 
 
 class StudentSerializer(serializers.ModelSerializer):
-    institution_classe = serializers.SerializerMethodField()
+    institution = serializers.PrimaryKeyRelatedField(
+        queryset=Institution.objects.all(), required=False, write_only=True
+    )
+    classe = serializers.PrimaryKeyRelatedField(
+        queryset=Classe.objects.all(), write_only=True
+    )
     frais = serializers.SerializerMethodField()
+    
     class Meta:
         model = Student
-        fields = ['id', 'matricule', 'first_name', 'last_name', 'institution_classe', 'frais']
+        fields = ['id', 'matricule', 'first_name', 'last_name', 'classe','institution', 'frais']
+
 
     def get_institution_classe(self, obj):
         return {
             'id': obj.institution_classe.id,
             'institution': obj.institution_classe.institution.name,
-            'classe': obj.institution_classe.classe.name
+            'classe': obj.institution_classe.classe.abreviation
         }
         
     # def get_frais(self, obj):

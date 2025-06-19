@@ -4,10 +4,13 @@ from django.dispatch import receiver
 
 
 def delete_file_model(model_name, name_field="image"):
-
+    print("dddddddddddddddddddddddddddddddddddddddddddddddddddd")
     @receiver(pre_delete, sender=model_name)
     def delete_image(sender, instance, **kwargs):
+        
+        print(":::::::::::::::::::::::::::::::::::")
         attr = getattr(instance, name_field, None)
+        print(attr)
         if attr:
             try:
                 if os.path.isfile(attr.path):

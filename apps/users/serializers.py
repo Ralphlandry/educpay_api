@@ -10,11 +10,13 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from apps.users.models import User
 from apps.institutions.models import Institution
+from apps.institutions.serializers import InstitutionSerializer
 
 class UserSerializer(serializers.ModelSerializer):
+    institution_display = InstitutionSerializer(source='institution', read_only=True)
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'institution', 'is_staff']
+        fields = ['id', 'username', 'email', 'institution', 'institution_display', 'is_staff']
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -22,10 +24,11 @@ class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, validators=[validate_password])
     password_confirmation = serializers.CharField(write_only=True, required=True)
     token = serializers.SerializerMethodField()
+    institution_display = InstitutionSerializer(source='institution', read_only=True)
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'password', 'is_staff', 'institution', 'password_confirmation', 'token']
+        fields = ['id', 'username', 'email', 'password', 'is_staff', 'institution', 'institution_display', 'password_confirmation', 'token']
         read_only_fields = ['token']
 
     def get_token(self, user):
@@ -45,17 +48,19 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         user_request = self.context.get('request').user
+
         if user_request.is_staff and self.context.get('request').GET.get('is_staff', 'false').lower() == 'true':
             validated_data['is_staff'] = True
+            validated_data.pop('institution', None)
+
         elif user_request.institution:
             validated_data['institution'] = user_request.institution
-        elif user_request.is_staff and self.context.get('request').GET.get('institution', None):
-            institution_id = self.context.get('request').GET.get('institution')
-            if institution_id:
-                validated_data['institution'] = get_object_or_404(Institution, pk=institution_id)
+
+        elif user_request.is_staff and validated_data.get('institution', None):
+            pass
         else:
             raise serializers.ValidationError({"detail":"Information ambiguë, veuillez verifier vos données ou parametre."})
-
+        
         user = User.objects.create_user(**validated_data)
         return user
     

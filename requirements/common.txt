@@ -7,3 +7,5 @@ Pillow
 drf-nested-routers
 django-cors-headers
 reportlab
+channels
+daphne

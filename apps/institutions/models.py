@@ -7,7 +7,7 @@ class Institution(models.Model):
     phone = models.CharField(max_length=20)
     email = models.EmailField(blank=True, null=True)
     image = models.ImageField(upload_to='institutions/', blank=True, null=True)
-
+    type = models.CharField(max_length=20)
     def __str__(self):
         return self.name
     
@@ -76,6 +76,7 @@ class Payment(models.Model):
 
 class Notification(models.Model):
     institution = models.ForeignKey(Institution, on_delete=models.CASCADE, related_name='notifications')
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='notifications',null=True)
     message = models.CharField(max_length=255)
     created_at = models.DateTimeField(auto_now_add=True)
     is_read = models.BooleanField(default=False)

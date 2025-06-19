@@ -30,12 +30,23 @@ INSTALLED_APPS = [
     'rest_framework',
     'rest_framework_simplejwt',
     'corsheaders',
-    'drf_yasg',  # Swagger UI (documentation)
+    'drf_yasg',
+    'channels',# Swagger UI (documentation)
     
     # local apps
     'apps.users',
     'apps.institutions',
 ]
+
+ASGI_APPLICATION = 'myproject.asgi.application'
+
+# Pour le développement local, tu peux utiliser le backend mémoire :
+CHANNEL_LAYERS = {
+    "default": {
+        "BACKEND": "channels.layers.InMemoryChannelLayer"
+    }
+}
+
 
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
@@ -108,6 +119,6 @@ REST_FRAMEWORK = {
 }
 
 MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
+MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 
 AUTH_USER_MODEL = 'users.User'

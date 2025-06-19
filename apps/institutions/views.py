@@ -5,6 +5,9 @@ from rest_framework.response import Response
 from rest_framework import generics, viewsets, filters
 from rest_framework.decorators import action
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import IsAuthenticated, IsAdminUser
+
+from rest_framework import serializers
 
 from .models import Institution,Classe,Student,InstitutionClasse,Frais, Payment,Notification
 from .serializers import (
@@ -15,14 +18,13 @@ from .serializers import (
 )
 
 
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
 
-
-# class SmallResultsSetPagination(PageNumberPagination):
-#     page_size = 15
 
 
 class CustomPagination(PageNumberPagination):
-    page_size = 15
+    page_size = 20
 
     def get_paginated_response(self, data):
         total_pages = math.ceil(self.page.paginator.count / self.page_size)
@@ -51,34 +53,38 @@ class InstitutionView(viewsets.ModelViewSet):
     search_fields = ['name', 'localisation','email']
 
 
-
-
-
 class ClasseView(viewsets.ModelViewSet):
     queryset = Classe.objects.all()
     serializer_class = ClasseSerializer
     pagination_class = CustomPagination
+    permission_classes = [IsAuthenticated]
     # Recherche par nom et abréviation de la classe
     filter_backends = [filters.SearchFilter]
     search_fields = ['name', 'abreviation']
 
-
-
-#    # Route personnalisée : /api/classe/all/ (sans pagination)
-#     @action(detail=False, methods=['get'], url_path='all')
-#     def list_all(self, request):
-#         queryset = self.filter_queryset(self.get_queryset())
-#         serializer = self.get_serializer(queryset, many=True)
-#         return Response(serializer.data)
-
+    def perform_create(self, serializer):
+        user = self.request.user
+        # Pour un instituteur, on force l'institution
+        if hasattr(user, 'institution') and user.institution:
+            classe = serializer.save()
+            # Crée le lien InstitutionClasse si ce n'est pas déjà fait
+            InstitutionClasse.objects.get_or_create(
+                institution=user.institution,
+                classe=classe
+            )
+        else:
+            # Pour l'admin, tu peux gérer différemment si besoin
+            serializer.save()
 
     def get_queryset(self):
-        params = self.request.GET
-        if params.get('all'):
-            self.pagination_class = None
-
-        return super().get_queryset()
+        user = self.request.user
+        if user.is_staff:
+            return Classe.objects.all()
+        elif hasattr(user, 'institution') and user.institution:
+            return Classe.objects.filter(institutions__institution=user.institution)
+        return Classe.objects.none()
     
+
 
 
 class InstitutionClasseView(viewsets.ModelViewSet):
@@ -91,36 +97,92 @@ class InstitutionClasseView(viewsets.ModelViewSet):
         return super().get_serializer_class()
       
 
-
 class StudentView(viewsets.ModelViewSet):
     queryset = Student.objects.all()
     serializer_class = StudentSerializer
+    permission_classes = [IsAuthenticated]
     pagination_class = CustomPagination
+
+    filter_backends = [filters.SearchFilter]
+    search_fields = [
+        'matricule',          
+        'first_name',         
+        'last_name',          
+        'institution_classe__classe__abreviation',  # recherche sur le nom de la classe
+    ]
+
+    def perform_create(self, serializer):
+        user = self.request.user
+        institution = user.institution
+        classe = serializer.validated_data.pop('classe')
+
+        # Si admin, il doit fournir institution et classe
+        if user.is_staff:
+            institution = serializer.validated_data.pop('institution')
+            classe = serializer.validated_data.pop('classe')
+        else:
+            institution = user.institution
+            classe = serializer.validated_data.pop('classe')
+
+        # Trouve la bonne InstitutionClasse
+        try:
+            institution_classe = InstitutionClasse.objects.get(
+                institution=institution,
+                classe=classe
+            )
+        except InstitutionClasse.DoesNotExist:
+            raise serializers.ValidationError("Cette classe n'existe pas.")
+        serializer.save(institution_classe=institution_classe)
 
 
     def get_queryset(self):
         params = self.request.GET
-        querryset = super().get_queryset()
-       
-        if  params.get('classe_id') and params.get('institution_id'):
-            institu_class = InstitutionClasse.objects.filter(classe_id=params.get('classe_id'), institution_id=params.get('institution_id'))
-            if institu_class.exists():
-                querryset = institu_class.first().students.all()
-            else:
-                querryset = Student.objects.none()
+        queryset = super().get_queryset()
+
+        if self.request.user.is_staff:
+
+            if params.get('institution_id') and params.get('classe_id'):
+                print("Institution  And Classe:")
+                institu_class = InstitutionClasse.objects.filter(institution_id=params.get('institution_id'), classe_id=params.get('classe_id'))
+                if institu_class.exists():
+                    queryset = institu_class.first().students.all()
+                else:
+                    queryset = Student.objects.none()
             
-        return querryset
+            elif  params.get('institution_id'):
+                print("Institution ID:", params.get('institution_id'))
+                institu_class = InstitutionClasse.objects.filter(institution_id=params.get('institution_id'))
+                queryset = Student.objects.filter(institution_classe__in=institu_class)
+
+            elif params.get('classe_id'):
+                print("Classe ID:", params.get('classe_id'))
+                institu_class = InstitutionClasse.objects.filter(classe_id=params.get('classe_id'))
+                queryset = Student.objects.filter(institution_classe__in=institu_class)
+
+        elif self.request.user.institution:
+            if params.get('classe_id'):
+                print("Institution User Classe ID:", params.get('classe_id'))
+                institu_class = queryset.filter(classe_id=params.get('classe_id'), institution_classe__institution=self.request.user.institution)
+                if institu_class.exists():
+                    queryset = institu_class.first().students.all()
+                else:
+                    queryset = queryset.filter(institution_classe__institution=self.request.user.institution)
+            else:
+                queryset = queryset.filter(institution_classe__institution=self.request.user.institution)
+
+        # elif self.request.user.university:
+        #     if  params.get('classe_id'):
+        #         institu_class = queryset.filter(classe_id=params.get('classe_id'), institution_classe__institution=self.request.user.institution)
+        #         if institu_class.exists():
+        #             queryset = institu_class.first().students.all()
+        #         else:
+        #             queryset = queryset.filter(institution_classe__institution=self.request.user.institution)
+            
+        return queryset
 
 
 
-     # Ajoute ces lignes pour activer la recherche
-    filter_backends = [filters.SearchFilter]
-    search_fields = [
-        'matricule',          # recherche sur le matricule
-        'first_name',         # recherche sur le prénom
-        'last_name',          # recherche sur le nom
-        'institution_classe__classe__abreviation',  # recherche sur le nom de la classe
-    ]
+
 
 class FraisView(viewsets.ModelViewSet):
     queryset = Frais.objects.all()
@@ -144,13 +206,29 @@ class PaymentView(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         payment = serializer.save()
-        institution = payment.student.institution_classe.institution
-        Notification.objects.create(
-            institution=institution,
-            student=payment.student,
-            message=f"Paiement reçu pour {payment.frais.name} ({payment.frais.amount} FCFA) par {payment.student.first_name} {payment.student.last_name}.",
-        )
+        institution=payment.student.institution_classe.institution,
 
+        # Création de la notification en base
+        notification = Notification.objects.create(
+            institution=payment.student.institution_classe.institution,
+            student=payment.student,
+            message=f"Paiement reçu pour {payment.frais.name} ({payment.frais.amount} FCFA) par {payment.first_name} {payment.last_name}.",
+        )
+        # Envoi en temps réel via WebSocket
+        channel_layer = get_channel_layer()
+        group_name = f"notifications_{institution.id}"  # institution = l'institution concernée
+        async_to_sync(channel_layer.group_send)(
+        group_name,
+        {
+            "type": "send_notification",
+            "content": {
+                "message": notification.message,
+                "student": notification.student.id,
+                "institution": notification.institution.id,
+                "created_at": str(notification.created_at),
+                "is_read": notification.is_read,}
+        }
+        )
 
 class InstitutionNotificationsView(generics.ListAPIView):
     serializer_class = NotificationSerializer
