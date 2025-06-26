@@ -1,10 +1,24 @@
 from django.db import models
+import re
+from django.core.exceptions import ValidationError
+
+
+
+def validate_cameroon_phone(value):
+    pattern = r'^\+237\s6[0-9]{8}$'
+    if not re.match(pattern, value):
+        raise ValidationError("Le numéro doit être au format +237 6XXXXXXXX.")
+
 
 
 class Institution(models.Model):
     name = models.CharField(max_length=255, unique=True)
     localisation = models.CharField(max_length=25)
-    phone = models.CharField(max_length=20)
+    phone = models.CharField(
+        max_length=20,
+        validators=[validate_cameroon_phone],
+        help_text="Format attendu : +237 6XXXXXXXX"
+    )
     email = models.EmailField(blank=True, null=True)
     image = models.ImageField(upload_to='institutions/', blank=True, null=True)
     type = models.CharField(max_length=20)
@@ -76,6 +90,7 @@ class Payment(models.Model):
 
 class Notification(models.Model):
     institution = models.ForeignKey(Institution, on_delete=models.CASCADE, related_name='notifications')
+    payment = models.ForeignKey(Payment, on_delete=models.CASCADE, null=True, blank=True) 
     student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='notifications',null=True)
     message = models.CharField(max_length=255)
     created_at = models.DateTimeField(auto_now_add=True)

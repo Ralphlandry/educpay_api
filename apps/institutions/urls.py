@@ -4,7 +4,10 @@ from apps.institutions.serializers import InstitutionSerializer
 from rest_framework.routers import DefaultRouter
 from rest_framework_nested import routers
 
-from apps.institutions.views import InstitutionView,ClasseView, StudentNotificationsView,NotificationDetailView, StudentView,InstitutionNotificationsView,InstitutionClasseView,FraisView,PaymentView
+from apps.institutions.views import (InstitutionView,ClasseView,
+                                     NotificationDetailView, StudentView,
+                                     InstitutionNotificationsView,InstitutionClasseView,
+                                     FraisView, PaymentView, InstitutionNotificationsView)
 
 route = DefaultRouter()
 route.register(r'institutions', InstitutionView, basename='institutions')
@@ -13,9 +16,11 @@ route.register(r'institution-classe', InstitutionClasseView, basename='instituti
 route.register(r'students', StudentView, basename='students')
 route.register(r'frais', FraisView, basename='frais'),
 route.register(r'paiement', PaymentView, basename='paiement'),
+route.register(r'notifications', InstitutionNotificationsView, basename='notifications'),
 
 urlpatterns = [
     path('', include(route.urls)),
+
 
     #path('add/', InstitutionCreate.as_view(), name='institution-add'),
 ]

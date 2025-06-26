@@ -14,7 +14,7 @@ from .serializers import (
     InstitutionSerializer,ClasseSerializer,
     StudentSerializer, InstitutionDetailSerializer,
     InstitutionClasseSerializer, InstitutionClasseDetailSerializer,
-    FraisSerializers,NotificationSerializer,PaymentSerializer,
+    FraisSerializers,NotificationListSerializer, NotificationDetailSerializer, PaymentSerializer,
 )
 
 
@@ -41,7 +41,9 @@ class CustomPagination(PageNumberPagination):
 class InstitutionView(viewsets.ModelViewSet):
     queryset = Institution.objects.all()
     serializer_class = InstitutionSerializer
-
+    pagination_class = CustomPagination
+    permission_classes = [IsAdminUser]
+    
     def get_serializer_class(self):
         if self.action == 'retrieve':
             return InstitutionDetailSerializer
@@ -58,6 +60,7 @@ class ClasseView(viewsets.ModelViewSet):
     serializer_class = ClasseSerializer
     pagination_class = CustomPagination
     permission_classes = [IsAuthenticated]
+
     # Recherche par nom et abréviation de la classe
     filter_backends = [filters.SearchFilter]
     search_fields = ['name', 'abreviation']
@@ -83,13 +86,46 @@ class ClasseView(viewsets.ModelViewSet):
         elif hasattr(user, 'institution') and user.institution:
             return Classe.objects.filter(institutions__institution=user.institution)
         return Classe.objects.none()
+
+    def list(self, request, *args, **kwargs): # <-- C'est la méthode à surcharger pour la liste
+        # Vérifie si le paramètre 'all' est présent et a la valeur 'true'
+        if request.query_params.get('all') == 'all':
+            queryset = self.filter_queryset(self.get_queryset())
+            serializer = self.get_serializer(queryset, many=True)
+            return Response(serializer.data)
+        else:
+            return super().list(request, *args, **kwargs)
     
+    def destroy(self, request, *args, **kwargs):
+        if not request.user.is_staff:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Seul un super administrateur peut supprimer une classe.")
+        return super().destroy(request, *args, **kwargs)
 
 
+
+    @action(detail=True, methods=['get'], url_path='frais')
+    def list_frais(self, request, pk=None):
+        classe = self.get_object()
+        # Récupère tous les InstitutionClasse liés à cette classe
+        institution_classes = InstitutionClasse.objects.filter(classe=classe)
+        # Récupère tous les frais liés à ces InstitutionClasse
+        frais = Frais.objects.filter(institution_classe__in=institution_classes)
+        from .serializers import FraisSerializers
+        serializer = FraisSerializers(frais, many=True)
+        return Response(serializer.data)
 
 class InstitutionClasseView(viewsets.ModelViewSet):
     queryset = InstitutionClasse.objects.all()
     serializer_class = InstitutionClasseSerializer
+
+    def get_queryset(self):
+        user = self.request.user
+        if user.is_staff:
+            return InstitutionClasse.objects.all()
+        elif hasattr(user, 'institution') and user.institution:
+            return InstitutionClasse.objects.filter(institution=user.institution)
+        return InstitutionClasse.objects.none()
 
     def get_serializer_class(self):
         if self.action == 'retrieve':
@@ -110,29 +146,6 @@ class StudentView(viewsets.ModelViewSet):
         'last_name',          
         'institution_classe__classe__abreviation',  # recherche sur le nom de la classe
     ]
-
-    def perform_create(self, serializer):
-        user = self.request.user
-        institution = user.institution
-        classe = serializer.validated_data.pop('classe')
-
-        # Si admin, il doit fournir institution et classe
-        if user.is_staff:
-            institution = serializer.validated_data.pop('institution')
-            classe = serializer.validated_data.pop('classe')
-        else:
-            institution = user.institution
-            classe = serializer.validated_data.pop('classe')
-
-        # Trouve la bonne InstitutionClasse
-        try:
-            institution_classe = InstitutionClasse.objects.get(
-                institution=institution,
-                classe=classe
-            )
-        except InstitutionClasse.DoesNotExist:
-            raise serializers.ValidationError("Cette classe n'existe pas.")
-        serializer.save(institution_classe=institution_classe)
 
 
     def get_queryset(self):
@@ -162,22 +175,13 @@ class StudentView(viewsets.ModelViewSet):
         elif self.request.user.institution:
             if params.get('classe_id'):
                 print("Institution User Classe ID:", params.get('classe_id'))
-                institu_class = queryset.filter(classe_id=params.get('classe_id'), institution_classe__institution=self.request.user.institution)
-                if institu_class.exists():
-                    queryset = institu_class.first().students.all()
-                else:
-                    queryset = queryset.filter(institution_classe__institution=self.request.user.institution)
+                queryset = queryset.filter(
+                    institution_classe__classe_id=params.get('classe_id'),
+                    institution_classe__institution=self.request.user.institution
+                )
             else:
-                queryset = queryset.filter(institution_classe__institution=self.request.user.institution)
+                queryset = queryset.filter(institution_classe__institution=self.request.user.institution) 
 
-        # elif self.request.user.university:
-        #     if  params.get('classe_id'):
-        #         institu_class = queryset.filter(classe_id=params.get('classe_id'), institution_classe__institution=self.request.user.institution)
-        #         if institu_class.exists():
-        #             queryset = institu_class.first().students.all()
-        #         else:
-        #             queryset = queryset.filter(institution_classe__institution=self.request.user.institution)
-            
         return queryset
 
 
@@ -187,17 +191,42 @@ class StudentView(viewsets.ModelViewSet):
 class FraisView(viewsets.ModelViewSet):
     queryset = Frais.objects.all()
     serializer_class = FraisSerializers     
+    
+
+    def perform_create(self, serializer):
+        user = self.request.user
+        institution_classe = serializer.validated_data['institution_classe']
+
+        # Si l'utilisateur est instituteur, on vérifie que la classe appartient bien à son institution
+        if hasattr(user, 'institution') and user.institution and not user.is_staff:
+            if institution_classe.institution != user.institution:
+                from rest_framework.exceptions import PermissionDenied
+                raise PermissionDenied("Vous ne pouvez ajouter des frais qu'à une classe de votre institution.")
+
+        serializer.save()
 
     #pour recuperer la liste des elements appartir de accessoires
     def get_queryset(self):
         params = self.request.GET
-        querryset = super().get_queryset()
-       
-        if  params.get('is_accessoire'):
+        queryset = super().get_queryset()
+        user = self.request.user
+
+    # Si l'utilisateur est instituteur, il ne voit que les frais de son institution
+        if hasattr(user, 'institution') and user.institution and not user.is_staff:
+            queryset = queryset.filter(institution_classe__institution=user.institution)
+
+        # Filtre accessoire si besoin
+        if params.get('is_accessoire'):
             is_accessoire = True if params.get('is_accessoire') == 'true' else False
-            querryset = querryset.filter(is_accessoire=is_accessoire)
+            queryset = queryset.filter(is_accessoire=is_accessoire)
             
-        return querryset
+        return queryset    
+       
+        # if  params.get('is_accessoire'):
+        #     is_accessoire = True if params.get('is_accessoire') == 'true' else False
+        #     queryset = queryset.filter(is_accessoire=is_accessoire)
+            
+        # return queryset
    
 
 class PaymentView(viewsets.ModelViewSet):
@@ -206,13 +235,14 @@ class PaymentView(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         payment = serializer.save()
-        institution=payment.student.institution_classe.institution,
+        institution=payment.student.institution_classe.institution
 
         # Création de la notification en base
         notification = Notification.objects.create(
             institution=payment.student.institution_classe.institution,
             student=payment.student,
-            message=f"Paiement reçu pour {payment.frais.name} ({payment.frais.amount} FCFA) par {payment.first_name} {payment.last_name}.",
+            payment=payment,
+            message=f"Paiement reçu pour {payment.frais.name} ({payment.frais.amount} FCFA)",
         )
         # Envoi en temps réel via WebSocket
         channel_layer = get_channel_layer()
@@ -230,22 +260,73 @@ class PaymentView(viewsets.ModelViewSet):
         }
         )
 
-class InstitutionNotificationsView(generics.ListAPIView):
-    serializer_class = NotificationSerializer
-
     def get_queryset(self):
-        institution_id = self.kwargs['institution_id']
-        return Notification.objects.filter(institution_id=institution_id).order_by('-created_at')        
+        user = self.request.user
+        queryset = super().get_queryset()
+        # Si l'utilisateur est instituteur, il ne voit que les paiements de son institution
+        if hasattr(user, 'institution') and user.institution and not user.is_staff:
+            queryset = queryset.filter(student__institution_classe__institution=user.institution)
+        return queryset
 
+class InstitutionNotificationsView(viewsets.ModelViewSet):
+    serializer_class = NotificationListSerializer
+    permission_classes = [IsAuthenticated]
+    pagination_class = CustomPagination
+    def get_queryset(self):
+        user = self.request.user
+        if user.is_staff:
+            return Notification.objects.all().order_by('-created_at')
+        elif hasattr(user, 'institution') and user.institution:
+            return Notification.objects.filter(institution=user.institution).order_by('-created_at')
+        return Notification.objects.none()
+     
+    #pour voir le detail d'une notification
+    def get_serializer_class(self):
+        if self.action == 'retrieve':
+            return NotificationDetailSerializer
+        return super().get_serializer_class()
+    
+    def retrieve(self, request, *args, **kwargs):
+        instance = self.get_object()
+        # Marquer la notification comme lue si ce n'est pas déjà fait
+        if not instance.is_read:
+            instance.is_read = True
+            instance.save(update_fields=['is_read'])
+            print(instance.is_read)
+        serializer = self.get_serializer(instance)
+        return Response(serializer.data)
 
-class NotificationDetailView(generics.RetrieveAPIView):
+#suprimer plusieur notification par id a la fois
+    @action(detail=False, methods=['post'], url_path='delete-notifications')
+    def bulk_delete(self, request):
+        ids = request.data or []
+        # Filtre les notifications selon les droits de l'utilisateur
+        queryset = self.get_queryset().filter(id__in=ids)
+        deleted_count = queryset.delete()[0]
+        return Response(
+            {'deleted': deleted_count},
+            status=status.HTTP_200_OK
+        )
+
+class NotificationDetailView(viewsets.ModelViewSet):
     queryset = Notification.objects.all()
-    serializer_class = NotificationSerializer
+    serializer_class = NotificationDetailSerializer
     lookup_field = 'id'
+
+    def get_object(self):
+        obj = super().get_object()
+        user = self.request.user
+        # Si l'utilisateur est instituteur, il ne peut voir que les notifications de son institution
+        if hasattr(user, 'institution') and user.institution and not user.is_staff:
+            if obj.institution != user.institution:
+                from rest_framework.exceptions import PermissionDenied
+                raise PermissionDenied("Vous ne pouvez voir que les notifications de votre institution.")
+        return obj
+
 
 
 class StudentNotificationsView(generics.ListAPIView):
-    serializer_class = NotificationSerializer
+    serializer_class = NotificationListSerializer
 
     def get_queryset(self):
         student_id = self.kwargs['student_id']

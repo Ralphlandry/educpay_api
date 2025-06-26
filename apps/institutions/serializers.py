@@ -1,3 +1,4 @@
+from django.shortcuts import get_object_or_404
 from rest_framework import serializers
 from .models import Institution,Student,Classe,InstitutionClasse,Frais,Payment,Notification
 from datetime import date
@@ -66,9 +67,26 @@ class InstitutionClasseDetailSerializer(serializers.ModelSerializer):
 
     def get_students(self, obj):
         return StudentSerializer(obj.students.all(), many=True).data
+    
+
+    def get_institution_classe(self, obj):
+        return {
+            'id': obj.institution_classe.id,
+            'institution': obj.institution_classe.institution.name,
+            'classe': obj.institution_classe.classe.abreviation
+        }
 
 
+class StudentListSerializer(serializers.ModelSerializer):
 
+    classe_info = ClasseSerializer(source='institution_classe.classe', read_only=True)
+
+    class Meta:
+        model = Student
+        fields = ['id', 'matricule', 'first_name', 'last_name', 'classe_info']
+
+
+    
 
 class StudentSerializer(serializers.ModelSerializer):
     institution = serializers.PrimaryKeyRelatedField(
@@ -82,6 +100,20 @@ class StudentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Student
         fields = ['id', 'matricule', 'first_name', 'last_name', 'classe','institution', 'frais']
+
+    def validate(self, attrs):
+        user = self.context['request'].user
+        classe = attrs.pop('classe')
+
+        if user.is_staff:
+            institution = attrs.pop('institution')
+        else:
+            institution = user.institution
+
+        institution_classe =   get_object_or_404(InstitutionClasse, institution=institution, classe=classe)
+        attrs['institution_classe'] = institution_classe
+
+        return  attrs
 
 
     def get_institution_classe(self, obj):
@@ -122,12 +154,41 @@ class StudentSerializer(serializers.ModelSerializer):
 
 
 class FraisSerializers(serializers.ModelSerializer):
-    institution_classe = serializers.SerializerMethodField()
+    institution = serializers.PrimaryKeyRelatedField(
+        queryset=Institution.objects.all(), required=False, write_only=True
+    )
+    classe = serializers.PrimaryKeyRelatedField(
+        queryset=Classe.objects.all(), write_only=True
+    )
+
     class Meta:
         model = Frais
-        fields = ['id', 'institution_classe', 'amount', 'date_limite', 'name','is_accessoire']
+        fields = ['id', 'institution', 'classe', 'amount', 'date_limite', 'name', 'is_accessoire']
+
+    def validate(self, attrs):
+        user = self.context['request'].user
+        classe = attrs.pop('classe')
+
+        # Si admin, il doit renseigner institution
+        if user.is_staff:
+            institution = attrs.pop('institution')
+        else:
+            # Pour instituteur, institution = user.institution
+            institution = user.institution
+
+        # On récupère ou crée le lien InstitutionClasse
+        institution_classe = get_object_or_404(InstitutionClasse, institution=institution, classe=classe)
+        attrs['institution_classe'] = institution_classe
+        return attrs
 
             
+    def create(self, validated_data):
+        # On retire institution et classe car on a institution_classe
+        validated_data.pop('institution', None)
+        validated_data.pop('classe', None)
+        return super().create(validated_data)
+    
+
     def validate_date_limite(self, value):
             if value < date.today():
                 raise serializers.ValidationError("La date limite ne peut pas être une date deja passé.")
@@ -143,6 +204,7 @@ class FraisSerializers(serializers.ModelSerializer):
     
 
 class PaymentSerializer(serializers.ModelSerializer):
+    frais= FraisSerializers(many=False, read_only=True)
     class Meta:
         model = Payment
         fields = ['id', 'student', 'frais', 'date_payment', 'method']
@@ -163,8 +225,16 @@ class PaymentSerializer(serializers.ModelSerializer):
     #     }    
     
 
-
-class NotificationSerializer(serializers.ModelSerializer):
+class NotificationListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Notification
-        fields = ['id', 'institution', 'message', 'created_at', 'is_read']    
+        fields = ['id', 'message', 'created_at', 'is_read']
+
+class NotificationDetailSerializer(serializers.ModelSerializer):
+    student = StudentListSerializer(many=False, read_only=True)
+    payment = PaymentSerializer(many=False, read_only=True)
+
+    class Meta:
+        model = Notification
+        fields = [
+            'id', 'message', 'created_at', 'is_read', 'student', 'payment']

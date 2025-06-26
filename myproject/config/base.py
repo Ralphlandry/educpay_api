@@ -122,3 +122,14 @@ MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 
 AUTH_USER_MODEL = 'users.User'
+
+import ssl
+ssl._create_default_https_context = ssl._create_unverified_context
+EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+# EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+# EMAIL_HOST = 'smtp.gmail.com'              # Le serveur SMTP (ici Gmail)
+# EMAIL_PORT = 587                           # Le port SMTP (587 pour TLS)
+# EMAIL_USE_TLS = True                       # Utiliser TLS
+# EMAIL_HOST_USER = 'omegaconsulting.dev@gmail.com'    # Ton adresse email d'envoi
+# EMAIL_HOST_PASSWORD = 'J7$kq!mP2@vT3z'   # Le mot de passe de ton email
+# DEFAULT_FROM_EMAIL = EMAIL_HOST_USER  
