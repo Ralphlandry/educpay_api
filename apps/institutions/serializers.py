@@ -214,11 +214,12 @@ class FraisSerializers(serializers.ModelSerializer):
 class StudentlisteSerializer(serializers.ModelSerializer):
     classe_info = ClasseSerializer(source='institution_classe.classe', read_only=True)
     frais_classe = FraisSerializers(source='institution_classe.frais', many=True, read_only=True)
+    institution = InstitutionSerializer(source='institution_classe.institution', read_only=True)
     frais = serializers.SerializerMethodField()
     
     class Meta:
         model = Student
-        fields = ['id', 'matricule', 'first_name', 'last_name', 'classe_info', 'frais','frais_classe']
+        fields = ['id', 'matricule', 'first_name', 'last_name','institution', 'classe_info', 'frais','frais_classe']
 
     #affiche la liste des frais payés par l'étudiant
     def get_frais(self, obj):
