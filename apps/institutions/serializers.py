@@ -151,7 +151,13 @@ class StudentSerializer(serializers.ModelSerializer):
             }
             for payment in payments
         ]    
+    
 
+
+
+
+
+ 
 
 class FraisSerializers(serializers.ModelSerializer):
     institution = serializers.PrimaryKeyRelatedField(
@@ -202,6 +208,37 @@ class FraisSerializers(serializers.ModelSerializer):
             'classe': obj.institution_classe.classe.name
         }
     
+
+
+
+class StudentlisteSerializer(serializers.ModelSerializer):
+    classe_info = ClasseSerializer(source='institution_classe.classe', read_only=True)
+    frais_classe = FraisSerializers(source='institution_classe.frais', many=True, read_only=True)
+    frais = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = Student
+        fields = ['id', 'matricule', 'first_name', 'last_name', 'classe_info', 'frais','frais_classe']
+
+    #affiche la liste des frais payés par l'étudiant
+    def get_frais(self, obj):
+        # Récupère tous les paiements de l'étudiant
+        payments = obj.payments.select_related('frais').all()
+        # Sérialise uniquement les frais payés
+        return [
+            {
+                'id': payment.frais.id,
+                'amount': payment.frais.amount,
+                'date_limite': payment.frais.date_limite,
+                'name': payment.frais.name,
+                'is_accessoire': payment.frais.is_accessoire,
+                'payment_id': payment.id,
+                # Ajoute d'autres infos du paiement si besoin
+            }
+            for payment in payments
+        ]       
+
+
 
 class PaymentSerializer(serializers.ModelSerializer):
     frais= FraisSerializers(many=False, read_only=True)

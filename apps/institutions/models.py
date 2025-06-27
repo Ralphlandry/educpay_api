@@ -12,7 +12,7 @@ def validate_cameroon_phone(value):
 
 
 class Institution(models.Model):
-    name = models.CharField(max_length=255, unique=True)
+    name = models.CharField(max_length=191, unique=True)
     localisation = models.CharField(max_length=25)
     phone = models.CharField(
         max_length=20,
@@ -22,6 +22,12 @@ class Institution(models.Model):
     email = models.EmailField(blank=True, null=True)
     image = models.ImageField(upload_to='institutions/', blank=True, null=True)
     type = models.CharField(max_length=20)
+
+
+    class Meta:
+        ordering = ['name']
+
+
     def __str__(self):
         return self.name
     
@@ -40,6 +46,7 @@ class InstitutionClasse(models.Model):
 
     class Meta:
         unique_together = ('institution', 'classe')
+       
 
     def __str__(self):
         return f"{self.institution.name} - {self.classe.name}"
@@ -49,10 +56,22 @@ class InstitutionClasse(models.Model):
     
 
 class Student(models.Model):
-    matricule = models.CharField(max_length=20, unique=True)
+    matricule = models.CharField(max_length=20)
     first_name = models.CharField(max_length=100)
     last_name = models.CharField(max_length=100)
     institution_classe = models.ForeignKey(InstitutionClasse, on_delete=models.CASCADE, related_name='students')
+
+
+    class Meta:
+        unique_together = ('institution_classe', 'matricule')
+
+
+    def save(self, *args, **kwargs):
+        # Convert matricule to uppercase before saving
+        if self.matricule: # Only if matricule is not None or empty
+            self.matricule = self.matricule.upper()
+        super().save(*args, **kwargs)
+
 
     def __str__(self):
         return f"{self.first_name} {self.last_name}"

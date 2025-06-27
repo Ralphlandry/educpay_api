@@ -15,13 +15,14 @@ from .serializers import (
     StudentSerializer, InstitutionDetailSerializer,
     InstitutionClasseSerializer, InstitutionClasseDetailSerializer,
     FraisSerializers,NotificationListSerializer, NotificationDetailSerializer, PaymentSerializer,
+    StudentlisteSerializer,
 )
 
 
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 
-
+from rest_framework.permissions import AllowAny
 
 class CustomPagination(PageNumberPagination):
     page_size = 20
@@ -53,6 +54,15 @@ class InstitutionView(viewsets.ModelViewSet):
     # Recherche par nom, localisation, téléphone et email
     filter_backends = [filters.SearchFilter]
     search_fields = ['name', 'localisation','email']
+
+class InstitutionsListview(viewsets.ModelViewSet):
+    queryset = Institution.objects.all()
+    serializer_class = InstitutionSerializer
+
+    def get_serializer_class(self):
+        if self.action == 'retrieve':
+            return InstitutionDetailSerializer
+        return super().get_serializer_class()
 
 
 class ClasseView(viewsets.ModelViewSet):
@@ -186,6 +196,44 @@ class StudentView(viewsets.ModelViewSet):
 
 
 
+
+class StudentlistView(viewsets.ReadOnlyModelViewSet):
+    queryset = Student.objects.none()
+    serializer_class = StudentlisteSerializer
+
+
+    def list(self, request, *args, **kwargs):
+        return Response(
+            {"detail": "Route incorrecte. Veuillez utiliser la route de recherche : students-liste/search/?institution_id=<ID_INSTITUTION>&matricule=<NUM_MATRICULE>"},
+            status=status.HTTP_400_BAD_REQUEST # Or HTTP_405_METHOD_NOT_ALLOWED if you want to be more specific about method misuse
+        )
+    
+    @action(detail=False, methods=['get'], url_path='search')
+    def search_student(self, request):
+        institution_id = request.query_params.get('institution_id')
+        matricule = request.query_params.get('matricule')
+
+        if not institution_id or not matricule:
+            return Response(
+                {"detail": "institution_id et matricule sont requis."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # On cherche l'InstitutionClasse correspondant à l'institution
+        institution_classes = InstitutionClasse.objects.filter(institution_id=institution_id)
+        student = Student.objects.filter(
+            institution_classe__in=institution_classes,
+            matricule=matricule.upper()
+        ).first()
+
+        if not student:
+            return Response(
+                {"detail": "Aucun étudiant trouvé avec ce matricule dans cette institution."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = self.get_serializer(student)
+        return Response(serializer.data)
 
 
 class FraisView(viewsets.ModelViewSet):

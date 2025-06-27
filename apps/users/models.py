@@ -11,7 +11,7 @@ import string
 
 
 class User(AbstractUser):
-    email = models.EmailField(unique=True)
+    email = models.EmailField(max_length=191, unique=True)
     username = models.CharField(max_length=150, validators=[UnicodeUsernameValidator()],)
     institution = models.ForeignKey(
         Institution,
