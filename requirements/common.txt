@@ -6,6 +6,7 @@ django-environ
 Pillow
 drf-nested-routers
 django-cors-headers
-reportlab
+# reportlab 
 channels
 daphne
+drf-yasg
