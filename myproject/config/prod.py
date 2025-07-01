@@ -4,4 +4,7 @@ DEBUG = False
 SECURE_SSL_REDIRECT = True
 
 CORS_ALLOW_ALL_ORIGINS = False
-CORS_ALLOWED_ORIGINS = []
+CORS_ALLOWED_ORIGINS = [
+    "https://educpay.omegaconsulting-services.com",
+    "https://educpayadmin.omegaconsulting-services.com",
+]
