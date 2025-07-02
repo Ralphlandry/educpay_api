@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 
 
 def validate_cameroon_phone(value):
-    pattern = r'^\+237\s6[0-9]{8}$'
+    pattern = r'^\+2376[0-9]{8}$'
     if not re.match(pattern, value):
         raise ValidationError("Le numéro doit être au format +237 6XXXXXXXX.")
 
