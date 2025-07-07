@@ -1,4 +1,5 @@
 from django.shortcuts import get_object_or_404
+
 from rest_framework import serializers
 from .models import Institution,Student,Classe,InstitutionClasse,Frais,Payment,Notification
 from datetime import date
@@ -110,7 +111,8 @@ class StudentSerializer(serializers.ModelSerializer):
         else:
             institution = user.institution
 
-        institution_classe =   get_object_or_404(InstitutionClasse, institution=institution, classe=classe)
+        institution_classe, _ =  InstitutionClasse.objects.get_or_create(institution=institution, classe=classe)
+        
         attrs['institution_classe'] = institution_classe
 
         return  attrs

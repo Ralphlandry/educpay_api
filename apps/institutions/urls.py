@@ -24,7 +24,5 @@ route.register(r'notifications', InstitutionNotificationsView, basename='notific
 urlpatterns = [
     path('', include(route.urls)),
 
-
     #path('add/', InstitutionCreate.as_view(), name='institution-add'),
 ]
-

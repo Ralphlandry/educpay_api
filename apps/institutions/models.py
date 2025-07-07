@@ -5,9 +5,9 @@ from django.core.exceptions import ValidationError
 
 
 def validate_cameroon_phone(value):
-    pattern = r'^\+2376[0-9]{8}$'
+    pattern = r'^6[0-9]{8}$'
     if not re.match(pattern, value):
-        raise ValidationError("Le numéro doit être au format +237 6XXXXXXXX.")
+        raise ValidationError("Le numéro doit être au format +2376XXXXXXXX.")
 
 
 
@@ -17,10 +17,12 @@ class Institution(models.Model):
     phone = models.CharField(
         max_length=20,
         validators=[validate_cameroon_phone],
-        help_text="Format attendu : +237 6XXXXXXXX"
+        help_text="Format attendu : +2376XXXXXXXX"
     )
     email = models.EmailField(blank=True, null=True)
-    image = models.ImageField(upload_to='institutions/', blank=True, null=True)
+    image = models.ImageField(upload_to='institutions/', blank=True, null=True) 
+
+    
     type = models.CharField(max_length=20)
 
 

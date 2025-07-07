@@ -43,7 +43,7 @@ class InstitutionView(viewsets.ModelViewSet):
     queryset = Institution.objects.all()
     serializer_class = InstitutionSerializer
     pagination_class = CustomPagination
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsAuthenticated]
     
     def get_serializer_class(self):
         if self.action == 'retrieve':
