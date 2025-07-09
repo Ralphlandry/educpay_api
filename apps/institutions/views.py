@@ -50,6 +50,7 @@ class InstitutionView(viewsets.ModelViewSet):
             return InstitutionDetailSerializer
         return super().get_serializer_class()
 
+
     
     # Recherche par nom, localisation, téléphone et email
     filter_backends = [filters.SearchFilter]
@@ -89,18 +90,54 @@ class ClasseView(viewsets.ModelViewSet):
             # Pour l'admin, tu peux gérer différemment si besoin
             serializer.save()
 
+    # def get_queryset(self):
+    #     user = self.request.user
+    #     if user.is_staff:
+    #         return Classe.objects.all()
+    #     elif hasattr(user, 'institution') and user.institution:
+    #         return Classe.objects.filter(institutions__institution=user.institution)
+    #     return Classe.objects.none()
+
+
+    # def get_queryset(self):
+    #     user = self.request.user
+    #     params = self.request.GET
+
+    #     if user.is_staff:
+    #         institution_id = params.get('institution_id')
+    #         if institution_id:
+    #             return Classe.objects.filter(institution_id=institution_id).order_by('-created_at')
+    #         return Classe.objects.none()
+
+    #     elif hasattr(user, 'institution') and user.institution:
+    #         return Classe.objects.filter(institution=user.institution).order_by('-created_at')
+
+    #     return Classe.objects.none()
+
     def get_queryset(self):
         user = self.request.user
+        params = self.request.GET
+
         if user.is_staff:
-            return Classe.objects.all()
+            institution_id = params.get('institution_id')
+            if institution_id:
+                return Classe.objects.filter(
+                    institutions__institution_id=institution_id
+                ).distinct().order_by('-id')
+            return Classe.objects.none()
+
         elif hasattr(user, 'institution') and user.institution:
-            return Classe.objects.filter(institutions__institution=user.institution)
+            return Classe.objects.filter(
+                institutions__institution=user.institution
+            ).distinct().order_by('-id')
+
         return Classe.objects.none()
+
 
     def list(self, request, *args, **kwargs): # <-- C'est la méthode à surcharger pour la liste
         # Vérifie si le paramètre 'all' est présent et a la valeur 'true'
         if request.query_params.get('all') == 'all':
-            queryset = self.filter_queryset(self.get_queryset())
+            queryset = Classe.objects.all().order_by('-id')
             serializer = self.get_serializer(queryset, many=True)
             return Response(serializer.data)
         else:
@@ -117,6 +154,7 @@ class ClasseView(viewsets.ModelViewSet):
     @action(detail=True, methods=['get'], url_path='frais')
     def list_frais(self, request, pk=None):
         classe = self.get_object()
+        print(f"Récupération des frais pour la classe : {classe.name} (ID: {classe.id})")
         # Récupère tous les InstitutionClasse liés à cette classe
         institution_classes = InstitutionClasse.objects.filter(classe=classe)
         # Récupère tous les frais liés à ces InstitutionClasse
@@ -316,16 +354,39 @@ class PaymentView(viewsets.ModelViewSet):
             queryset = queryset.filter(student__institution_classe__institution=user.institution)
         return queryset
 
+
+
+
+
+
+
+
 class InstitutionNotificationsView(viewsets.ModelViewSet):
     serializer_class = NotificationListSerializer
     permission_classes = [IsAuthenticated]
     pagination_class = CustomPagination
+
+    # def get_queryset(self):
+    #     user = self.request.user
+    #     if user.is_staff:
+    #         return Notification.objects.all().order_by('-created_at')
+    #     elif hasattr(user, 'institution') and user.institution:
+    #         return Notification.objects.filter(institution=user.institution).order_by('-created_at')
+    #     return Notification.objects.none()
+
     def get_queryset(self):
         user = self.request.user
+        params = self.request.GET
+
         if user.is_staff:
-            return Notification.objects.all().order_by('-created_at')
+            institution_id = params.get('institution_id')
+            if institution_id:
+                return Notification.objects.filter(institution_id=institution_id).order_by('-created_at')
+            return Notification.objects.none()
+
         elif hasattr(user, 'institution') and user.institution:
             return Notification.objects.filter(institution=user.institution).order_by('-created_at')
+
         return Notification.objects.none()
      
     #pour voir le detail d'une notification

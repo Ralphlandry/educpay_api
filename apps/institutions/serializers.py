@@ -9,7 +9,14 @@ class ClasseSerializer(serializers.ModelSerializer):
     class Meta:
         model = Classe
         fields = ['id', 'name', 'abreviation']
- 
+
+    def validate(self, attrs):
+        if attrs.get("abreviation"): 
+            attrs["abreviation"] = attrs.get("abreviation").upper()
+        if attrs.get("name"):
+            attrs["name"] = attrs.get("name").lower()
+        return super().validate(attrs)
+  
 
 class InstitutionSerializer(serializers.ModelSerializer):
     class Meta:
@@ -173,6 +180,13 @@ class FraisSerializers(serializers.ModelSerializer):
         model = Frais
         fields = ['id', 'institution', 'classe', 'amount', 'date_limite', 'name', 'is_accessoire']
 
+
+    def validate_date_limite(self, value):
+            if value < date.today():
+                raise serializers.ValidationError("La date limite ne peut pas être une date deja passé.")
+            return value
+
+
     def validate(self, attrs):
         user = self.context['request'].user
         classe = attrs.pop('classe')
@@ -187,6 +201,10 @@ class FraisSerializers(serializers.ModelSerializer):
         # On récupère ou crée le lien InstitutionClasse
         institution_classe = get_object_or_404(InstitutionClasse, institution=institution, classe=classe)
         attrs['institution_classe'] = institution_classe
+
+        # verification de l'uniciter du nom du frais
+        if Frais.objects.filter(name=attrs['name'], institution_classe=attrs['institution_classe']).exists():
+            raise serializers.ValidationError({'name': ["Il existe déja un frais portant ce nom."]}) 
         return attrs
 
             
@@ -197,10 +215,7 @@ class FraisSerializers(serializers.ModelSerializer):
         return super().create(validated_data)
     
 
-    def validate_date_limite(self, value):
-            if value < date.today():
-                raise serializers.ValidationError("La date limite ne peut pas être une date deja passé.")
-            return value
+ 
 
         
     def get_institution_classe(self, obj):
@@ -244,7 +259,8 @@ class StudentlisteSerializer(serializers.ModelSerializer):
 
 
 class PaymentSerializer(serializers.ModelSerializer):
-    frais= FraisSerializers(many=False, read_only=True)
+    # frais= FraisSerializers(many=False, read_only=True)
+    frais = serializers.PrimaryKeyRelatedField(queryset=Frais.objects.all())
     class Meta:
         model = Payment
         fields = ['id', 'student', 'frais', 'date_payment', 'method']
@@ -269,6 +285,7 @@ class NotificationListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Notification
         fields = ['id', 'message', 'created_at', 'is_read']
+  
 
 class NotificationDetailSerializer(serializers.ModelSerializer):
     student = StudentListSerializer(many=False, read_only=True)

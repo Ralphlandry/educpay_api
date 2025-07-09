@@ -35,8 +35,30 @@ class Institution(models.Model):
     
 
 class Classe(models.Model):
-    name = models.CharField(max_length=100)
+    name = models.CharField(max_length=100,unique=True)
     abreviation = models.CharField(max_length=10, unique=True)
+
+    # def save(self, *args, **kwargs):
+    #     if self.abreviation: 
+    #         self.abreviation = self.abreviation.upper()
+    #     if self.name:
+    #         self.name = self.name.lower()
+    #     super().save(*args, **kwargs)
+
+
+    def clean(self):
+        # Vérifie si un autre objet existe déjà avec name/abreviation en minuscules
+        if Classe.objects.exclude(pk=self.pk).filter(name__iexact=self.name).exists():
+            raise ValidationError({'name': "Ce nom de classe existe déjà."})
+        if Classe.objects.exclude(pk=self.pk).filter(abreviation__iexact=self.abreviation).exists():
+            raise ValidationError({'abreviation': "Cette abréviation existe déjà."})
+
+    def save(self, *args, **kwargs):
+        # Nettoie l'entrée avant de sauvegarder
+        self.name = self.name.lower().strip()
+        self.abreviation = self.abreviation.upper().strip()
+        self.full_clean()  # Appelle clean() avant la sauvegarde
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.name} ({self.abreviation})"
@@ -92,7 +114,7 @@ class Frais(models.Model):
     def __str__(self):
         return f"{self.name} - {self.amount} ({self.institution_classe.classe.name})"
     
-    
+   
 class Payment(models.Model):
     student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='payments')
     frais = models.ForeignKey(Frais, on_delete=models.CASCADE, related_name='payments')
