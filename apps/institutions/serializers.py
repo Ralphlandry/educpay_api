@@ -1,14 +1,14 @@
 from django.shortcuts import get_object_or_404
 
 from rest_framework import serializers
-from .models import Institution,Student,Classe,InstitutionClasse,Frais,Payment,Notification
+from .models import Institution,Student,Classe,Frais,Payment,Notification
 from datetime import date
 
 
 class ClasseSerializer(serializers.ModelSerializer):
     class Meta:
         model = Classe
-        fields = ['id', 'name', 'abreviation']
+        fields = ['id', 'name', 'abreviation','institution']
 
     def validate(self, attrs):
         if attrs.get("abreviation"): 
@@ -16,6 +16,26 @@ class ClasseSerializer(serializers.ModelSerializer):
         if attrs.get("name"):
             attrs["name"] = attrs.get("name").lower()
         return super().validate(attrs)
+    
+class ClasseDetailSerializer(serializers.ModelSerializer):
+    frais = serializers.SerializerMethodField()
+    class Meta:
+        model = Classe
+        fields = ['id', 'name', 'abreviation','institution', 'frais']
+
+    def get_frais(self, obj):
+        frais_list = obj.frais.all()
+        return [
+            {
+                'id': frais.id,
+                'name': frais.name,
+                'amount': frais.amount,
+                'date_limite': frais.date_limite,
+                'is_accessoire': frais.is_accessoire,
+            }
+            for frais in frais_list
+        ]
+
   
 
 class InstitutionSerializer(serializers.ModelSerializer):
@@ -24,123 +44,45 @@ class InstitutionSerializer(serializers.ModelSerializer):
         fields = ['id', 'name', 'localisation','phone', 'email', 'image', 'type']
 
 class InstitutionDetailSerializer(serializers.ModelSerializer):
-    classes = serializers.SerializerMethodField()
+    classes = ClasseDetailSerializer(many=True, read_only=True)
     class Meta:
         model = Institution
         fields = ['id', 'name', 'localisation', 'image','phone', 'email','classes']
 
-    # def get_classes(self, obj):
-    #     institution_classes = obj.classes.all()
-    #     classes = [ic.classe for ic in institution_classes]
-    #     return ClasseSerializer(classes, many=True).data
 
-    def get_classes(self, obj):
-        institution_classes = obj.classes.all()  # InstitutionClasse queryset
-        result = []
-        for ic in institution_classes:
-            classe_data = ClasseSerializer(ic.classe).data
-            # Ajoute les frais associés à cette InstitutionClasse
-            # frais_data = FraisSerializers(ic.frais.filter(is_accessoire=False), many=True).data
-            frais_data = FraisSerializers(ic.frais.all(), many=True).data
-            classe_data['frais'] = frais_data
-            result.append(classe_data)
-        return result
-
-
-
-class InstitutionClasseSerializer(serializers.ModelSerializer):
-    institution_display = serializers.SerializerMethodField()
-    classe_display = serializers.SerializerMethodField()
-
-    class Meta:
-        model = InstitutionClasse
-        fields = ['id', 'institution', 'classe', 'institution_display', 'classe_display']
-        
-
-
-    def get_institution_display(self, obj):
-        return InstitutionSerializer(obj.institution).data
-
-    def get_classe_display(self, obj):
-        return ClasseSerializer(obj.classe).data
     
 
         
-
-class InstitutionClasseDetailSerializer(serializers.ModelSerializer):
-    students = serializers.SerializerMethodField()
-    class Meta:
-        model = InstitutionClasse
-        fields = ['id', 'institution', 'classe', 'students']
-
-    def get_students(self, obj):
-        return StudentSerializer(obj.students.all(), many=True).data
-    
-
-    def get_institution_classe(self, obj):
-        return {
-            'id': obj.institution_classe.id,
-            'institution': obj.institution_classe.institution.name,
-            'classe': obj.institution_classe.classe.abreviation
-        }
-
-
-class StudentListSerializer(serializers.ModelSerializer):
-
-    classe_info = ClasseSerializer(source='institution_classe.classe', read_only=True)
-
-    class Meta:
-        model = Student
-        fields = ['id', 'matricule', 'first_name', 'last_name', 'classe_info']
-
-
     
 
 class StudentSerializer(serializers.ModelSerializer):
-    institution = serializers.PrimaryKeyRelatedField(
-        queryset=Institution.objects.all(), required=False, write_only=True
-    )
-    classe = serializers.PrimaryKeyRelatedField(
-        queryset=Classe.objects.all(), write_only=True
-    )
+    institution_display = InstitutionSerializer(source='classe.institution', read_only=True)
+    classe_display = ClasseSerializer(source='classe', read_only=True)
     frais = serializers.SerializerMethodField()
+
+    institution = serializers.IntegerField(
+        write_only=True, 
+        required=True
+    )
     
     class Meta:
         model = Student
-        fields = ['id', 'matricule', 'first_name', 'last_name', 'classe','institution', 'frais']
+        fields = ['id', 'matricule', 'first_name', 'last_name', 'classe', 'institution', 'institution_display', 'frais','classe_display']
 
     def validate(self, attrs):
         user = self.context['request'].user
-        classe = attrs.pop('classe')
+        classe = attrs.get('classe')
 
         if user.is_staff:
             institution = attrs.pop('institution')
         else:
             institution = user.institution
 
-        institution_classe, _ =  InstitutionClasse.objects.get_or_create(institution=institution, classe=classe)
-        
-        attrs['institution_classe'] = institution_classe
+        attrs.pop('institution', None)    
+
+        classe =  get_object_or_404(Classe, institution=institution, id=classe.id)
 
         return  attrs
-
-
-    def get_institution_classe(self, obj):
-        return {
-            'id': obj.institution_classe.id,
-            'institution': obj.institution_classe.institution.name,
-            'classe': obj.institution_classe.classe.abreviation
-        }
-        
-    # def get_frais(self, obj):
-    #     return [
-    #         {
-    #             'id': frais.id,
-    #             'amount': frais.amount,
-    #             'date_limite': frais.date_limite,
-    #             'name': frais.name
-    #         } for frais in obj.institution_classe.frais.all()
-    #     ]
 
 
     #affiche la liste des frais payés par l'étudiant
@@ -169,16 +111,16 @@ class StudentSerializer(serializers.ModelSerializer):
  
 
 class FraisSerializers(serializers.ModelSerializer):
-    institution = serializers.PrimaryKeyRelatedField(
-        queryset=Institution.objects.all(), required=False, write_only=True
+    classe_display = ClasseSerializer(source='classe', read_only=True)
+    institution_display = InstitutionSerializer(source='classe.institution', read_only=True)
+    
+    institution = serializers.IntegerField(
+        write_only=True, 
+        required=True
     )
-    classe = serializers.PrimaryKeyRelatedField(
-        queryset=Classe.objects.all(), write_only=True
-    )
-
     class Meta:
         model = Frais
-        fields = ['id', 'institution', 'classe', 'amount', 'date_limite', 'name', 'is_accessoire']
+        fields = ['id', 'classe', 'institution', 'amount', 'date_limite', 'name', 'is_accessoire','institution_display','classe_display']
 
 
     def validate_date_limite(self, value):
@@ -189,54 +131,47 @@ class FraisSerializers(serializers.ModelSerializer):
 
     def validate(self, attrs):
         user = self.context['request'].user
-        classe = attrs.pop('classe')
+        classe = attrs.get('classe')
 
-        # Si admin, il doit renseigner institution
         if user.is_staff:
             institution = attrs.pop('institution')
         else:
-            # Pour instituteur, institution = user.institution
             institution = user.institution
 
-        # On récupère ou crée le lien InstitutionClasse
-        institution_classe = get_object_or_404(InstitutionClasse, institution=institution, classe=classe)
-        attrs['institution_classe'] = institution_classe
+        attrs.pop('institution', None)
+
+        classe =  get_object_or_404(Classe, institution=institution, id=classe.id)
 
         # verification de l'uniciter du nom du frais
-        if Frais.objects.filter(name=attrs['name'], institution_classe=attrs['institution_classe']).exists():
+        if Frais.objects.filter(name=attrs['name'], classe=attrs['classe'], classe__institution=institution).exists():
             raise serializers.ValidationError({'name': ["Il existe déja un frais portant ce nom."]}) 
         return attrs
 
-            
-    def create(self, validated_data):
-        # On retire institution et classe car on a institution_classe
-        validated_data.pop('institution', None)
-        validated_data.pop('classe', None)
-        return super().create(validated_data)
-    
 
- 
 
-        
-    def get_institution_classe(self, obj):
-        return {
-            'id': obj.institution_classe.id,
-            'institution': obj.institution_classe.institution.name,
-            'classe': obj.institution_classe.classe.name
-        }
-    
+class StudentListSerializer(serializers.ModelSerializer):
+    """pour afficher la liste des étudiants dans une classe lors de la creation d'une notification"""
+
+    classe_display = ClasseSerializer(source='classe', read_only=True)
+
+    class Meta:
+        model = Student
+        fields = ['id', 'matricule', 'first_name', 'last_name', 'classe_display']
+
 
 
 
 class StudentlisteSerializer(serializers.ModelSerializer):
-    classe_info = ClasseSerializer(source='institution_classe.classe', read_only=True)
-    frais_classe = FraisSerializers(source='institution_classe.frais', many=True, read_only=True)
-    institution = InstitutionSerializer(source='institution_classe.institution', read_only=True)
+    """pour lister les etudiants dans une classe dune institution"""
+
+    classe_display = ClasseSerializer(source='classe', read_only=True)
+    frais_classe = FraisSerializers(source='classe.frais', many=True, read_only=True)
+    institution = InstitutionSerializer(source='classe.institution', read_only=True)
     frais = serializers.SerializerMethodField()
     
     class Meta:
         model = Student
-        fields = ['id', 'matricule', 'first_name', 'last_name','institution', 'classe_info', 'frais','frais_classe']
+        fields = ['id', 'matricule', 'first_name', 'last_name','institution', 'classe_display', 'frais','frais_classe']
 
     #affiche la liste des frais payés par l'étudiant
     def get_frais(self, obj):

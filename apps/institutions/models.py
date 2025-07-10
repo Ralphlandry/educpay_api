@@ -37,6 +37,7 @@ class Institution(models.Model):
 class Classe(models.Model):
     name = models.CharField(max_length=100,unique=True)
     abreviation = models.CharField(max_length=10, unique=True)
+    institution = models.ForeignKey(Institution, on_delete=models.CASCADE, related_name='classes')
 
     # def save(self, *args, **kwargs):
     #     if self.abreviation: 
@@ -64,30 +65,30 @@ class Classe(models.Model):
         return f"{self.name} ({self.abreviation})"
     
 
-class InstitutionClasse(models.Model):
-    institution = models.ForeignKey(Institution, on_delete=models.CASCADE, related_name='classes')
-    classe = models.ForeignKey(Classe, on_delete=models.CASCADE, related_name='institutions')
+# class InstitutionClasse(models.Model):
+#     institution = models.ForeignKey(Institution, on_delete=models.CASCADE, related_name='classes')
+#     classe = models.ForeignKey(Classe, on_delete=models.CASCADE, related_name='institutions')
 
-    class Meta:
-        unique_together = ('institution', 'classe')
+#     class Meta:
+#         unique_together = ('institution', 'classe')
        
 
-    def __str__(self):
-        return f"{self.institution.name} - {self.classe.name}"
+#     def __str__(self):
+#         return f"{self.institution.name} - {self.classe.name}"
     
-    def get_students(self):
-        return self.students.all()
+#     def get_students(self):
+#         return self.students.all()
     
 
 class Student(models.Model):
     matricule = models.CharField(max_length=20)
     first_name = models.CharField(max_length=100)
     last_name = models.CharField(max_length=100)
-    institution_classe = models.ForeignKey(InstitutionClasse, on_delete=models.CASCADE, related_name='students')
+    classe = models.ForeignKey(Classe, on_delete=models.CASCADE, related_name='students')
 
 
     class Meta:
-        unique_together = ('institution_classe', 'matricule')
+        unique_together = ('classe', 'matricule')
 
 
     def save(self, *args, **kwargs):
@@ -102,17 +103,17 @@ class Student(models.Model):
     
 
 class Frais(models.Model):
-    institution_classe = models.ForeignKey(InstitutionClasse, on_delete=models.CASCADE, related_name='frais')
+    classe = models.ForeignKey(Classe, on_delete=models.CASCADE, related_name='frais')
     amount = models.DecimalField(max_digits=10, decimal_places=2)
     date_limite = models.DateField()
     name = models.CharField(max_length=100)
     is_accessoire = models.BooleanField(default=False)
     
     class Meta:
-        unique_together = ('institution_classe', 'name')
+        unique_together = ('classe', 'name')
 
     def __str__(self):
-        return f"{self.name} - {self.amount} ({self.institution_classe.classe.name})"
+        return f"{self.name} - {self.amount} ({self.classe.name})"
     
    
 class Payment(models.Model):

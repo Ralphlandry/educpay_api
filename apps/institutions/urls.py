@@ -6,7 +6,7 @@ from rest_framework_nested import routers
 
 from apps.institutions.views import (InstitutionView,ClasseView,
                                      NotificationDetailView, StudentView,
-                                     InstitutionNotificationsView,InstitutionClasseView,
+                                     InstitutionNotificationsView,
                                      FraisView, PaymentView, InstitutionNotificationsView,
                                      InstitutionsListview,StudentlistView)
 
@@ -14,7 +14,6 @@ route = DefaultRouter()
 route.register(r'institutions', InstitutionView, basename='institutions')
 route.register(r'institutions-liste', InstitutionsListview, basename='institutions-liste')
 route.register(r'classes', ClasseView, basename='classe')
-route.register(r'institution-classe', InstitutionClasseView, basename='institution-classe')
 route.register(r'students', StudentView, basename='students')
 route.register(r'students-liste', StudentlistView, basename='students-liste')
 route.register(r'frais', FraisView, basename='frais'),
