@@ -196,10 +196,24 @@ class StudentlisteSerializer(serializers.ModelSerializer):
 class PaymentSerializer(serializers.ModelSerializer):
     # frais= FraisSerializers(many=False, read_only=True)
     frais = serializers.PrimaryKeyRelatedField(queryset=Frais.objects.all())
+    date_payment = serializers.DateField(read_only=True)
     class Meta:
         model = Payment
-        fields = ['id', 'student', 'frais', 'date_payment', 'method']
+        fields = ['id', 'student', 'frais', 'date_payment', 'method', 'name_payer', 'phone_payer']
+    
+    def validate(self, attrs):
 
+        # Vérifie la cohérence entre l'étudiant et le frais
+        student = attrs.get('student')
+        frais = attrs.get('frais')
+        if student and frais:
+            # On vérifie que le frais appartient à la même institution que l'étudiant
+            if student.classe.institution_id != frais.classe.institution_id:
+                raise serializers.ValidationError("Ce frais ne correspond pas à l'école de l'étudiant.")
+        if attrs.get('method') == 'carte_bancaire' and not attrs.get('card_number'):
+            raise serializers.ValidationError("Le numéro de carte bancaire est requis pour ce mode de paiement.")
+        return attrs
+    
     # def get_student(self, obj):
     #     return {
     #         'id': obj.student.id,

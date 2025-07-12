@@ -17,7 +17,7 @@ class Institution(models.Model):
     phone = models.CharField(
         max_length=20,
         validators=[validate_cameroon_phone],
-        help_text="Format attendu : +2376XXXXXXXX"
+        help_text="Format attendu : 6XXXXXXXX"
     )
     email = models.EmailField(blank=True, null=True)
     image = models.ImageField(upload_to='institutions/', blank=True, null=True) 
@@ -119,9 +119,11 @@ class Frais(models.Model):
 class Payment(models.Model):
     student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='payments')
     frais = models.ForeignKey(Frais, on_delete=models.CASCADE, related_name='payments')
-    date_payment = models.DateField()
+    date_payment = models.DateField(auto_now_add=True)
     method = models.CharField(max_length=50)
-    
+    name_payer = models.CharField(max_length=100)
+    phone_payer = models.CharField(max_length=20, validators=[validate_cameroon_phone])
+    card_number = models.CharField(max_length=20, blank=True, null=True) 
 
     class Meta:
         unique_together = ('student', 'frais')

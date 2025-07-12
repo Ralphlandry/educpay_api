@@ -208,6 +208,16 @@ class StudentlistView(viewsets.ReadOnlyModelViewSet):
 class FraisView(viewsets.ModelViewSet):
     queryset = Frais.objects.all()
     serializer_class = FraisSerializers     
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        user = self.request.user
+        queryset = super().get_queryset()
+        # Si l'utilisateur est instituteur, il ne voit que les frais de son institution
+        if hasattr(user, 'institution') and user.institution and not user.is_staff:
+            queryset = queryset.filter(classe__institution=user.institution)
+        return queryset
+
 
     #pour recuperer la liste des elements appartir de accessoires
     # def get_queryset(self):
